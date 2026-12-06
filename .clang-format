@@ -1,0 +1,32 @@
+# ECHO code style. Existing code already follows this; format new
+# code with `clang-format -i <file>` before submitting a patch.
+BasedOnStyle: Google
+Standard: Latest
+
+IndentWidth: 4
+TabWidth: 4
+UseTab: Never
+ColumnLimit: 80
+ContinuationIndentWidth: 4
+AccessModifierOffset: -4
+IndentCaseLabels: true
+CompactNamespaces: true
+FixNamespaceComments: true
+
+DerivePointerAlignment: false
+PointerAlignment: Left
+ReferenceAlignment: Left
+
+AlignConsecutiveDeclarations: true
+AlignTrailingComments: true
+
+AllowShortFunctionsOnASingleLine: Inline
+AllowShortIfStatementsOnASingleLine: true
+AllowShortLoopsOnASingleLine: true
+AllowShortLambdasOnASingleLine: All
+
+IncludeBlocks: Preserve
+SortIncludes: true
+
+MaxEmptyLinesToKeep: 1
+SpaceBeforeParens: ControlStatements
