@@ -2,7 +2,7 @@
  * ACME-433 - SIGNAL SCOPE: live RSSI strip chart.
  *
  * A rolling chart of the background RSSI level sampled at ~10 Hz.
- * The amber trace is the current RSSI, the dashed line the
+ * The cyan trace is the current RSSI, the dashed line the
  * auto-calibrated signal threshold, so bursts of RF activity show up
  * as spikes. BACK stops the receiver.
  *

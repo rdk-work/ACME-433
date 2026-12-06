@@ -18,12 +18,6 @@
 namespace acme433::ui {
 namespace {
 
-constexpr uint16_t kPaper = lgfx::color565(0xF2, 0xE0, 0xB8);
-constexpr uint16_t kInk = lgfx::color565(0x2D, 0x21, 0x18);
-constexpr uint16_t kBrick = lgfx::color565(0x9B, 0x38, 0x24);
-constexpr uint16_t kCream = lgfx::color565(0xFF, 0xF3, 0xD4);
-constexpr uint16_t kRule = lgfx::color565(0xB7, 0xA0, 0x77);
-
 constexpr int32_t kFirstRowY = 29;
 constexpr int32_t kMenuRowHeight = 19;
 constexpr int32_t kMenuRowPitch = 21;
@@ -34,15 +28,25 @@ static_assert(kFirstRowY + (kTabCount - 1) * kMenuRowPitch + kMenuRowHeight <= k
 
 void drawBrand(lgfx::LGFXBase& target) {
     constexpr char brand[] = ACME433_NAME;
-    constexpr int32_t x = 12;
     constexpr int32_t y = 13;
+    constexpr int32_t x = 36;
+    target.drawLine(18, 4, 27, 8, kAccent);
+    target.drawFastVLine(27, 8, 10, kAccent);
+    target.drawLine(27, 17, 18, 22, kAccent);
+    target.drawLine(18, 22, 9, 17, kAccent);
+    target.drawFastVLine(9, 8, 10, kAccent);
+    target.drawLine(9, 8, 18, 4, kAccent);
+    target.drawFastHLine(12, 14, 4, kRed);
+    target.drawLine(15, 14, 17, 9, kRed);
+    target.drawLine(17, 9, 20, 17, kRed);
+    target.drawLine(20, 17, 23, 12, kRed);
     target.setFont(kFontTitle);
     target.setTextDatum(lgfx::textdatum_t::middle_left);
-    target.setTextColor(kInk);
+    target.setTextColor(kFg);
     const int32_t prefix = target.drawString("ACME", x, y);
-    target.setTextColor(kBrick);
+    target.setTextColor(kAccent);
     target.drawString(brand + 4, x + prefix, y);
-    target.drawFastHLine(0, 25, kScreenW, kRule);
+    target.drawFastHLine(0, 25, kScreenW, kLine);
 }
 
 void drawBattery(lgfx::LGFXBase& target) {
@@ -56,13 +60,13 @@ void drawBattery(lgfx::LGFXBase& target) {
     const int32_t textWidth = target.textWidth(text);
     const int32_t x = textRight - textWidth - 25;
     constexpr int32_t y = 8;
-    const uint16_t color = level < 10 ? kBrick : kInk;
-    target.drawRoundRect(x, y, 18, 10, 2, kInk);
-    target.fillRect(x + 18, y + 3, 2, 4, kInk);
+    const uint16_t color = level < 10 ? kRed : kAccent;
+    target.drawRoundRect(x, y, 18, 10, 2, kGrey);
+    target.fillRect(x + 18, y + 3, 2, 4, kGrey);
     const int32_t fill = 14 * level / 100;
     if (fill) target.fillRect(x + 2, y + 2, fill, 6, color);
 
-    draw::textFitR(target, textRight, 13, textWidth, text, kInk);
+    draw::textFitR(target, textRight, 13, textWidth, text, kFg);
 }
 
 void drawMenuIcon(lgfx::LGFXBase& target, core::Tab tab, int32_t x, int32_t y, uint16_t color) {
@@ -107,34 +111,34 @@ void drawMenuRow(lgfx::LGFXBase& target, uint8_t index, bool selected) {
     const auto tab = static_cast<core::Tab>(index);
     const int32_t y = kFirstRowY + index * kMenuRowPitch;
     const int32_t center = y + kMenuRowHeight / 2;
-    const uint16_t ink = selected ? kCream : kInk;
+    const uint16_t ink = selected ? kOnAccent : kFg;
     if (selected) {
-        target.fillRoundRect(7, y, kScreenW - 14, kMenuRowHeight, 2, kBrick);
-        target.drawLine(kScreenW - 20, center - 4, kScreenW - 16, center, kCream);
-        target.drawLine(kScreenW - 16, center, kScreenW - 20, center + 4, kCream);
+        target.fillRoundRect(7, y, kScreenW - 14, kMenuRowHeight, 2, kAccent);
+        target.drawLine(kScreenW - 20, center - 4, kScreenW - 16, center, kOnAccent);
+        target.drawLine(kScreenW - 16, center, kScreenW - 20, center + 4, kOnAccent);
     }
 
-    drawMenuIcon(target, tab, 14, y + 1, ink);
+    drawMenuIcon(target, tab, 14, y + 1, selected ? kOnAccent : kAccent);
     target.setFont(kFontBody);
     draw::textFit(target, 37, center, kScreenW - 61, core::tabName(tab), ink);
 }
 
 void drawRadioStatus(lgfx::LGFXBase& target) {
     const auto& config = core::settings();
-    target.fillRect(0, kStatusTop, kScreenW, kScreenH - kStatusTop, kInk);
+    target.fillRect(0, kStatusTop, kScreenW, kScreenH - kStatusTop, kHeader);
     char frequency[18];
     snprintf(frequency, sizeof(frequency), "%.2f MHz", core::kFreqOptions[config.freq]);
     if (char* decimal = strchr(frequency, '.')) *decimal = ',';
 
     constexpr int32_t center = (kStatusTop + kScreenH) / 2;
     target.setFont(kFontSmall);
-    draw::textFit(target, 12, center, kScreenW / 2, frequency, kPaper);
+    draw::textFit(target, 12, center, kScreenW / 2, frequency, kFg);
 
     const char* mode = core::kModNames[config.mod];
     const int32_t modeWidth = target.textWidth(mode) + 10;
     const int32_t modeX = kScreenW - 10 - modeWidth;
-    target.drawRoundRect(modeX, center - 7, modeWidth, 14, 2, kRule);
-    draw::textFit(target, modeX + 5, center, modeWidth - 10, mode, kPaper);
+    target.drawRoundRect(modeX, center - 7, modeWidth, 14, 2, kLine);
+    draw::textFit(target, modeX + 5, center, modeWidth - 10, mode, kAccent);
 }
 
 }  // namespace
@@ -182,7 +186,7 @@ void MenuScreen::render() {
     auto& sprite = draw::appSprite();
     lgfx::LGFXBase& target = sprite.getBuffer() ? static_cast<lgfx::LGFXBase&>(sprite)
                                                : static_cast<lgfx::LGFXBase&>(M5Cardputer.Display);
-    target.fillScreen(kPaper);
+    target.fillScreen(kBg);
     drawBrand(target);
     drawBattery(target);
 

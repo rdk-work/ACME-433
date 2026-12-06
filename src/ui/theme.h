@@ -1,7 +1,7 @@
 /*
  * ACME-433 - design system: palette, screen metrics, fonts.
  *
- * The warm amber and dark brown palette follows the startup illustration.
+ * The violet, cyan and magenta palette follows the startup illustration.
  * All screens share the same 240 x 135 layout metrics.
  *
  * SPDX-License-Identifier: MIT
@@ -18,16 +18,16 @@ inline constexpr int kScreenH = 135;
 
 // ---- palette ----
 
-inline constexpr uint16_t kBg = 0x18A2;
-inline constexpr uint16_t kFg = 0xFF9A;
-inline constexpr uint16_t kGrey = 0xD5D3;    // secondary text
-inline constexpr uint16_t kDim = 0xB4AE;     // hints and disabled controls
-inline constexpr uint16_t kCard = 0x3124;
-inline constexpr uint16_t kHeader = 0x3923;
-inline constexpr uint16_t kLine = 0x6226;
-inline constexpr uint16_t kAccent = 0xF5AA;
-inline constexpr uint16_t kOnAccent = 0x28C2;
-inline constexpr uint16_t kRed = 0xFBCB;
+inline constexpr uint16_t kBg = lgfx::color565(0x10, 0x0F, 0x20);
+inline constexpr uint16_t kFg = lgfx::color565(0xFC, 0xEF, 0xD1);
+inline constexpr uint16_t kGrey = lgfx::color565(0xCA, 0xC6, 0xE0);
+inline constexpr uint16_t kDim = lgfx::color565(0x9E, 0x9A, 0xBA);
+inline constexpr uint16_t kCard = lgfx::color565(0x22, 0x20, 0x38);
+inline constexpr uint16_t kHeader = lgfx::color565(0x1B, 0x18, 0x30);
+inline constexpr uint16_t kLine = lgfx::color565(0x54, 0x4C, 0x72);
+inline constexpr uint16_t kAccent = lgfx::color565(0x6C, 0xE9, 0xEE);
+inline constexpr uint16_t kOnAccent = kBg;
+inline constexpr uint16_t kRed = lgfx::color565(0xFF, 0x76, 0xA9);
 
 // ---- metrics ----
 
