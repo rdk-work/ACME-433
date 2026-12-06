@@ -114,15 +114,11 @@ shows the active frequency and modulation.
 ACME-433 creates the directories it needs on the SD card when it first
 saves settings, saves a frame, or exports a RAW file.
 
-| Data | Current path | Earlier ECHO path |
-|---|---|---|
-| Settings | `/acme/config.cfg` | `/echo.cfg` |
-| Saved frames | `/acme/saved/` | `/echo/saved/` |
-| RAW files | `/acme/sub/` | `/echo/sub/` |
-
-Library lists both locations and marks entries from the earlier folders
-with `[OLD]`. Settings load from the ACME-433 configuration or its backup,
-with `/echo.cfg` as a fallback. New saves go to `/acme`.
+| Data | Path |
+|---|---|
+| Settings | `/acme/config.cfg` |
+| Saved frames | `/acme/saved/` |
+| RAW files | `/acme/sub/` |
 
 ## Layout
 
