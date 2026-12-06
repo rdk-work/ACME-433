@@ -91,6 +91,9 @@ static int tfa_twin_plus_303049_callback(r_device *decoder, bitbuffer_t *bitbuff
 
     float tempC = (negative_sign ? -((1 << 9) - temp) : temp) * 0.1F;
 
+    char frame_payload[11];
+    snprintf(frame_payload, sizeof(frame_payload), "%02x%02x%02x%02x%02x", (unsigned)b[0], (unsigned)b[1], (unsigned)b[2], (unsigned)b[3], (unsigned)b[4]);
+
     /* clang-format off */
     data = data_make(
             "model",         "",            DATA_STRING, "TFA-TwinPlus",
@@ -99,6 +102,7 @@ static int tfa_twin_plus_303049_callback(r_device *decoder, bitbuffer_t *bitbuff
             "battery_ok",    "Battery",     DATA_INT,    !battery_low,
             "temperature_C", "Temperature", DATA_FORMAT, "%.1f C", DATA_DOUBLE, tempC,
             "humidity",      "Humidity",    DATA_FORMAT, "%u %%", DATA_INT, humidity,
+            "frame_payload", "", DATA_STRING, frame_payload,
             "mic",           "Integrity",   DATA_STRING, "CHECKSUM",
             NULL);
     /* clang-format on */
@@ -114,6 +118,7 @@ static char const *const output_fields[] = {
         "battery_ok",
         "temperature_C",
         "humidity",
+        "frame_payload",
         "mic",
         NULL,
 };

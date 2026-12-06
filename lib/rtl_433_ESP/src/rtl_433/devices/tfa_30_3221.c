@@ -83,6 +83,7 @@ static int tfa_303221_callback(r_device *decoder, bitbuffer_t *bitbuffer)
             "temperature_C",    "Temperature",  DATA_FORMAT, "%.2f C", DATA_DOUBLE, temp_c,
             "humidity",         "Humidity",     DATA_FORMAT, "%u %%", DATA_INT, humidity,
             "sendmode",         "Test mode",    DATA_INT,    sendmode,
+            "frame_tail",       "",             DATA_COND, bitbuffer->bits_per_row[row] == 41, DATA_INT, b[5] >> 7,
             "mic",              "Integrity",    DATA_STRING, "CRC",
             NULL);
     /* clang-format on */
@@ -99,6 +100,7 @@ static char const *const output_fields[] = {
         "temperature_C",
         "humidity",
         "sendmode",
+        "frame_tail",
         "mic",
         NULL,
 };

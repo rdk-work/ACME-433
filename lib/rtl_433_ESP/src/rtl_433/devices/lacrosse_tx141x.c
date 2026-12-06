@@ -294,6 +294,7 @@ static int lacrosse_tx141x_decode(r_device *decoder, bitbuffer_t *bitbuffer)
                 "temperature_C", "Temperature",   DATA_FORMAT, "%.2f C", DATA_DOUBLE, temp_c,
                 "humidity",      "Humidity",      DATA_FORMAT, "%u %%", DATA_INT, humidity,
                 "test",          "Test?",         DATA_STRING, test ? "Yes" : "No",
+                "frame_tail",    "",              DATA_COND, bitbuffer->bits_per_row[r] == 41, DATA_INT, b[5] >> 7,
                 "mic",           "Integrity",     DATA_STRING, "CRC",
                 NULL);
         /* clang-format on */
@@ -313,6 +314,7 @@ static char const *output_fields[] = {
         "wind_avg_km_h",
         "wind_dir_deg",
         "test",
+        "frame_tail",
         "mic",
         NULL,
 };

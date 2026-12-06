@@ -49,8 +49,10 @@ static int gt_wt_02_process_row(r_device *decoder, bitbuffer_t *bitbuffer, int r
     data_t *data;
     uint8_t *b = bitbuffer->bb[row];
     uint8_t shifted[5];
+    int prefix = -1;
 
     if (39 == bitbuffer->bits_per_row[row]) {
+        prefix = b[0] >> 6;
         bitbuffer_extract_bytes(bitbuffer, row, 2, shifted, 37);
         b = shifted;
     }
@@ -97,6 +99,7 @@ static int gt_wt_02_process_row(r_device *decoder, bitbuffer_t *bitbuffer, int r
             "temperature_C",    "Temperature",  DATA_FORMAT, "%.1f C", DATA_DOUBLE, temp_c,
             "humidity",         "Humidity",     DATA_FORMAT, "%.0f %%", DATA_DOUBLE, (double)humidity,
             "button",           "Button ",      DATA_INT,    button_pressed,
+            "frame_prefix",     "", DATA_COND, prefix >= 0, DATA_INT, prefix,
             "mic",              "Integrity",    DATA_STRING, "CHECKSUM",
             NULL);
     /* clang-format on */
@@ -123,6 +126,7 @@ static char const *const output_fields[] = {
         "temperature_C",
         "humidity",
         "button",
+        "frame_prefix",
         "mic",
         NULL,
 };

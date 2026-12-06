@@ -5,7 +5,7 @@
 #include <algorithm>
 
 #include "core/rf.h"
-#include "core/tx_spoof.h"
+#include "core/weather_frame.h"
 #include "input/input.h"
 #include "ui/draw.h"
 #include "ui/theme.h"
@@ -67,7 +67,7 @@ void ProtocolsScreen::render() const {
     const uint32_t frame = millis() / 66;
     for (int i = m_top; i < end; i++) {
         const auto protocol = core::rfProtocol(m_ook, i);
-        const char* txModel = core::temperatureTxModel(protocol.key);
+        const char* txModel = core::weatherTxModel(protocol.key);
         draw::row(d, 40 + (i - m_top) * 17, txModel ? txModel : protocol.name, i == m_selected,
                   txModel ? "EDIT/TX" : nullptr, frame);
     }

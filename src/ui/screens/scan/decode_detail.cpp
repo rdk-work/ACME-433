@@ -1,11 +1,12 @@
 /*
-- ACME-433 - DECODE DETAIL: formatted view of one decoded report + TX temperature editor.
+- ACME-433 - DECODE DETAIL: decoded frame details and weather sensor editor.
 - SPDX-License-Identifier: MIT
  */
 
 #include "ui/screens/scan/decode_detail.h"
 
 #include <M5Cardputer.h>
+#include <algorithm>
 #include <cmath>
 #include <cstdio>
 #include <cstdlib>
@@ -16,6 +17,7 @@
 #include "core/rf.h"
 #include "core/saved_frames.h"
 #include "core/tx_spoof.h"
+#include "core/weather_frame.h"
 #include "input/input.h"
 #include "ui/draw.h"
 #include "ui/theme.h"
@@ -23,8 +25,8 @@
 namespace acme433::ui {
 namespace {
 
-// AFW 2 A1 uses 12 repetitions of 36 bits plus the separator after each row.
-constexpr size_t  kMaxPulses = 12 * (36 * 2 + 2);
+// Bresser emits up to fifteen rows, each with four sync pulses and forty data bits.
+constexpr size_t  kMaxPulses = 15 * (4 + 40) * 2;
 int32_t           g_pulseBuf[kMaxPulses];
 constexpr uint8_t kVisibleRows = 3;
 constexpr uint16_t kSeriesSeconds[] = {30, 60, 180};
@@ -45,24 +47,9 @@ bool stopPressed() {
 }  // namespace
 
 bool DecodeDetailScreen::isReceiveOnly() const {
-    return !core::canEditTemperature(m_e);
+    return m_weatherCount == 0;
 }
 
-void DecodeDetailScreen::initTempFromReport() {
-    bool found = false;
-    for (uint8_t i = 0; i < m_e.pairCount; i++) {
-        if (strcmp(m_e.pairs[i].key, "temperature_C") == 0) {
-            m_editTempC = strtof(m_e.pairs[i].val, nullptr);
-            found = true;
-            break;
-        }
-    }
-    if (!found) {
-        m_editTempC = -12.0f;
-    }
-    snprintf(m_inputBuf, sizeof(m_inputBuf), "%.1f", m_editTempC);
-    m_inputLen = static_cast<uint8_t>(strlen(m_inputBuf));
-}
 
 void DecodeDetailScreen::setStatus(const char* msg) {
     snprintf(m_txStatus, sizeof(m_txStatus), "%s", msg);
@@ -80,7 +67,7 @@ void DecodeDetailScreen::useFrame(bool exportRaw, bool captured) {
         pulses = m_capture.get();
         count = m_captureCount;
     } else {
-        count = core::buildSpoofedSensorPulses(m_e, m_editTempC, g_pulseBuf, kMaxPulses);
+        count = core::buildWeatherPulses(m_e, g_pulseBuf, kMaxPulses);
     }
     if (!count) {
         setStatus(captured ? "RECEIVE OOK AGAIN" : "INVALID ENCODED FRAME");
@@ -99,15 +86,6 @@ void DecodeDetailScreen::useFrame(bool exportRaw, bool captured) {
 void DecodeDetailScreen::storeFrame() {
     core::RfDecoded report = m_e;
     report.freq = frameFrequency();
-    if (!isReceiveOnly()) {
-        for (uint8_t i = 0; i < report.pairCount; ++i) {
-            auto& field = report.pairs[i];
-            if (strcmp(field.key, "temperature_C") == 0) {
-                snprintf(field.val, sizeof(field.val), "%.1f", m_editTempC);
-                break;
-            }
-        }
-    }
     const char* error = core::saveFrame(report);
     setStatus(error ? error : "SAVED TO /acme/saved");
 }
@@ -118,7 +96,28 @@ void DecodeDetailScreen::enter() {
     m_editMode = false;
     m_txStatus[0] = '\0';
     m_statusUntilMs = 0;
-    if (!isReceiveOnly()) initTempFromReport();
+    m_detailCount = 0;
+    for (uint8_t i = 0; i < m_e.pairCount; ++i) {
+        if (!core::isWeatherWireField(m_e.pairs[i].key)) {
+            m_detailRows[m_detailCount++] = i;
+        }
+    }
+    m_weatherCount = 0;
+    m_weatherSelected = 0;
+    if (core::canEditWeather(m_e)) {
+        const char* keys[] = {"temperature_C", "humidity", "battery_ok", "channel", "rain_mm"};
+        for (const char* key : keys) {
+            for (uint8_t i = 0; i < m_e.pairCount; ++i) {
+                core::WeatherField field;
+                if (strcmp(m_e.pairs[i].key, key) == 0 && core::weatherField(m_e, i, field)) {
+                    m_weatherRows[m_weatherCount++] = i;
+                    break;
+                }
+            }
+        }
+        const auto burst = core::weatherBurst(m_e);
+        m_seriesRepeats = std::clamp<uint8_t>(5, burst.minimum, burst.maximum);
+    }
     if (m_e.ookCapture) {
         m_capture.reset(new (std::nothrow) int32_t[core::kOokCaptureMaxPulses]);
         m_captureCount = core::rfCopyOokCapture(
@@ -136,8 +135,8 @@ void DecodeDetailScreen::exit() {
 }
 
 void DecodeDetailScreen::startSeries() {
-    m_seriesPulseCount = core::buildSpoofedSensorPulses(
-        m_e, m_editTempC, g_pulseBuf, kMaxPulses, m_seriesRepeats);
+    m_seriesPulseCount = core::buildWeatherPulses(
+        m_e, g_pulseBuf, kMaxPulses, m_seriesRepeats);
     if (!m_seriesPulseCount) {
         setStatus("INVALID ENCODED FRAME");
         m_mode = Mode::Detail;
@@ -214,7 +213,10 @@ void DecodeDetailScreen::updateOptions() {
             } else if (ev.key == input::Key::kLeft || ev.key == input::Key::kRight) {
                 const int step = ev.key == input::Key::kRight ? 1 : -1;
                 if (m_selectRepeats) {
-                    m_seriesRepeats = 4 + (m_seriesRepeats - 4 + step + 3) % 3;
+                    const auto burst = core::weatherBurst(m_e);
+                    const int count = burst.maximum - burst.minimum + 1;
+                    m_seriesRepeats = burst.minimum +
+                        (m_seriesRepeats - burst.minimum + step + count) % count;
                 } else {
                     m_durationIndex = (m_durationIndex + step + kSeriesDurationCount) %
                                       kSeriesDurationCount;
@@ -239,6 +241,10 @@ void DecodeDetailScreen::update() {
         return;
     }
     core::rfLoop();
+    if (m_mode == Mode::WeatherEdit) {
+        updateWeatherEditor();
+        return;
+    }
     if (m_mode != Mode::Detail) {
         updateOptions();
         return;
@@ -254,50 +260,6 @@ void DecodeDetailScreen::update() {
          ev = input::next()) {
         if (!ev.press) continue;
 
-        if (m_editMode) {
-            if (ev.key == input::Key::kEsc) {
-                m_editMode = false;
-                snprintf(m_inputBuf, sizeof(m_inputBuf), "%.1f", m_editTempC);
-                m_inputLen = static_cast<uint8_t>(strlen(m_inputBuf));
-                dirty = true;
-                continue;
-            }
-            if (ev.key == input::Key::kBack || ev.ascii == '\b' || ev.ascii == 127) {
-                if (m_inputLen > 0) {
-                    m_inputLen--;
-                    m_inputBuf[m_inputLen] = '\0';
-                    dirty = true;
-                }
-                continue;
-            }
-            if (ev.key == input::Key::kEnter || ev.ascii == '\r' || ev.ascii == '\n') {
-                char* end = nullptr;
-                const float value = strtof(m_inputBuf, &end);
-                if (end == m_inputBuf || *end != '\0' || !std::isfinite(value)) {
-                    setStatus("INVALID TEMPERATURE");
-                    dirty = true;
-                    continue;
-                }
-                m_editTempC = value;
-                snprintf(m_inputBuf, sizeof(m_inputBuf), "%.1f", m_editTempC);
-                m_inputLen = static_cast<uint8_t>(strlen(m_inputBuf));
-                m_editMode = false;
-                m_txStatus[0] = '\0';
-                dirty = true;
-                continue;
-            }
-            const char ch = ev.ascii == ',' ? '.' : ev.ascii;
-            if ((ch >= '0' && ch <= '9') || ch == '-' || ch == '.') {
-                if (m_inputLen + 1 < sizeof(m_inputBuf)) {
-                    m_inputBuf[m_inputLen++] = ch;
-                    m_inputBuf[m_inputLen] = '\0';
-                    m_txStatus[0] = '\0';
-                    dirty = true;
-                }
-            }
-            continue;
-        }
-
         if (ev.key == input::Key::kBack || ev.key == input::Key::kEsc) {
             requestExit();
             return;
@@ -312,7 +274,7 @@ void DecodeDetailScreen::update() {
         }
 
         if (ev.key == input::Key::kDown) {
-            if (m_e.pairCount > kVisibleRows && m_top + kVisibleRows < m_e.pairCount) {
+            if (m_top + kVisibleRows < m_detailCount) {
                 m_top++;
                 dirty = true;
             }
@@ -330,7 +292,7 @@ void DecodeDetailScreen::update() {
         const bool sending = ev.ascii == 't' || ev.ascii == 'T';
         if (exporting || sending) {
             if (canEdit && m_captureCount) {
-                m_chooseCaptured = true;
+                m_chooseCaptured = !m_hasEdits;
                 m_mode = exporting ? Mode::ChooseExport : Mode::ChooseSend;
                 render();
                 return;
@@ -353,34 +315,85 @@ void DecodeDetailScreen::update() {
             return;
         }
 
-        if (ev.key == input::Key::kLeft || ev.ascii == '-') {
-            m_editTempC -= 1.0f;
-            snprintf(m_inputBuf, sizeof(m_inputBuf), "%.1f", m_editTempC);
-            m_inputLen = static_cast<uint8_t>(strlen(m_inputBuf));
-            dirty = true;
-            continue;
-        }
-
-        if (ev.key == input::Key::kRight || ev.ascii == '+' || ev.ascii == '=') {
-            m_editTempC += 1.0f;
-            snprintf(m_inputBuf, sizeof(m_inputBuf), "%.1f", m_editTempC);
-            m_inputLen = static_cast<uint8_t>(strlen(m_inputBuf));
-            dirty = true;
-            continue;
-        }
-
         if (ev.ascii == 'e' || ev.ascii == 'E') {
-            m_editMode = true;
-            m_inputLen = 0;
-            m_inputBuf[0] = '\0';
+            m_mode = Mode::WeatherEdit;
             m_txStatus[0] = '\0';
-            dirty = true;
-            continue;
+            render();
+            return;
         }
 
+        if (ev.key == input::Key::kLeft || ev.key == input::Key::kRight ||
+            ev.ascii == '-' || ev.ascii == '+' || ev.ascii == '=') {
+            const uint8_t index = m_weatherRows[0];
+            const float temperature = strtof(m_e.pairs[index].val, nullptr);
+            const int step = ev.key == input::Key::kLeft || ev.ascii == '-' ? -1 : 1;
+            if (core::setWeatherField(m_e, index, temperature + step)) m_hasEdits = true;
+            dirty = true;
+        }
     }
 
     if (dirty || millis() - m_lastRender >= 120) {
+        render();
+    }
+}
+
+void DecodeDetailScreen::updateWeatherEditor() {
+    for (auto ev = input::next(); ev.key != input::Key::kNone || ev.ascii; ev = input::next()) {
+        if (!ev.press) continue;
+
+        const uint8_t index = m_weatherRows[m_weatherSelected];
+        const auto& pair = m_e.pairs[index];
+        core::WeatherField field;
+        if (!core::weatherField(m_e, index, field)) continue;
+        const bool battery = strcmp(pair.key, "battery_ok") == 0;
+        const bool enter = ev.key == input::Key::kEnter;
+        const bool back = ev.key == input::Key::kBack || ev.ascii == '\b' || ev.ascii == 127;
+        const bool escape = ev.key == input::Key::kEsc;
+        const char ch = ev.ascii == ',' ? '.' : ev.ascii;
+        const bool numeric = (ch >= '0' && ch <= '9') || ch == '-' || ch == '.';
+        if (m_editMode) {
+            if (escape || (back && !m_inputLen)) {
+                m_editMode = false;
+                m_txStatus[0] = '\0';
+            } else if (back) {
+                m_inputBuf[--m_inputLen] = '\0';
+            } else if (enter) {
+                char* end = nullptr;
+                const float value = strtof(m_inputBuf, &end);
+                if (end != m_inputBuf && !*end && core::setWeatherField(m_e, index, value)) {
+                    m_editMode = false;
+                    m_hasEdits = true;
+                    m_txStatus[0] = '\0';
+                } else {
+                    setStatus("INVALID VALUE FOR THIS SENSOR");
+                }
+            } else if (numeric && m_inputLen + 1 < sizeof(m_inputBuf)) {
+                m_inputBuf[m_inputLen++] = ch;
+                m_inputBuf[m_inputLen] = '\0';
+                m_txStatus[0] = '\0';
+            }
+        } else if (escape || back || ev.ascii == 'e' || ev.ascii == 'E') {
+            m_mode = Mode::Detail;
+            render();
+            return;
+        } else if (ev.key == input::Key::kUp || ev.key == input::Key::kDown) {
+            const int step = ev.key == input::Key::kDown ? 1 : -1;
+            m_weatherSelected = (m_weatherSelected + step + m_weatherCount) % m_weatherCount;
+        } else if (enter && !battery) {
+            m_editMode = true;
+            m_inputLen = 0;
+            m_inputBuf[0] = '\0';
+        } else if (enter || ev.key == input::Key::kLeft || ev.key == input::Key::kRight) {
+            const float value = strtof(pair.val, nullptr);
+            const int direction = ev.key == input::Key::kLeft ? -1 : 1;
+            float next = battery ? 1 - value : value + direction;
+            if (strcmp(pair.key, "rain_mm") == 0) next = value + direction * 0.3f;
+            while (next >= field.minimum && next <= field.maximum &&
+                   !core::setWeatherField(m_e, index, next)) {
+                next += direction;
+            }
+            if (next >= field.minimum && next <= field.maximum) m_hasEdits = true;
+        }
         render();
     }
 }
@@ -390,12 +403,44 @@ void DecodeDetailScreen::render() {
     auto& s = draw::appSprite();
     s.fillScreen(kBg);
 
+    if (m_mode == Mode::WeatherEdit) {
+        draw::header(s, "EDIT WEATHER");
+        s.setFont(kFontSmall);
+        draw::textFit(s, kMarginX, 37, kScreenW - 2 * kMarginX, m_e.model, kDim);
+        for (uint8_t row = 0; row < m_weatherCount; ++row) {
+            const uint8_t index = m_weatherRows[row];
+            const auto& pair = m_e.pairs[index];
+            core::WeatherField field;
+            if (!core::weatherField(m_e, index, field)) continue;
+            const bool selected = row == m_weatherSelected;
+            const int y = 53 + row * 12;
+            const uint16_t color = selected ? kAccent : kFg;
+            char label[24];
+            snprintf(label, sizeof(label), "%s%s", selected ? "> " : "  ", field.label);
+            draw::textFit(s, kMarginX, y, 115, label, color);
+            char value[38];
+            if (selected && m_editMode) {
+                snprintf(value, sizeof(value), "%s_", m_inputBuf);
+            } else if (strcmp(pair.key, "battery_ok") == 0) {
+                snprintf(value, sizeof(value), "%s", strcmp(pair.val, "1") == 0 ? "OK" : "LOW");
+            } else {
+                snprintf(value, sizeof(value), "%s %s", pair.val, field.unit);
+            }
+            draw::textFitR(s, kScreenW - kMarginX, y, 115, value, color);
+        }
+        draw::hint(s, m_txStatus[0] ? m_txStatus :
+                   m_editMode ? "ENTER OK  DEL ERASE  ESC CANCEL" :
+                                "UP/DOWN FIELD  LEFT/RIGHT  ENTER");
+        s.pushSprite(0, 0);
+        return;
+    }
+
     if (m_mode != Mode::Detail) {
         s.setFont(kFontBody);
         char line[52];
         if (m_mode == Mode::SeriesSetup || m_mode == Mode::SeriesRunning) {
             draw::header(s, "WEATHER SERIES");
-            snprintf(line, sizeof(line), "%s   %.1f C", m_e.model, m_editTempC);
+            snprintf(line, sizeof(line), "%s", m_e.model);
             draw::textFit(s, kMarginX, 41, kScreenW - 2 * kMarginX, line, kFg);
             if (m_mode == Mode::SeriesSetup) {
                 snprintf(line, sizeof(line), "%s Duration  %u s", m_selectRepeats ? " " : ">",
@@ -420,8 +465,7 @@ void DecodeDetailScreen::render() {
             draw::textFit(s, kMarginX, 55, kScreenW - 2 * kMarginX,
                           m_chooseCaptured ? "> Received RAW" : "  Received RAW",
                           m_chooseCaptured ? kAccent : kFg);
-            snprintf(line, sizeof(line), "%s Encoder  %.1f C", m_chooseCaptured ? " " : ">",
-                     m_editTempC);
+            snprintf(line, sizeof(line), "%s Encode current fields", m_chooseCaptured ? " " : ">");
             draw::textFit(s, kMarginX, 83, kScreenW - 2 * kMarginX, line,
                           m_chooseCaptured ? kFg : kAccent);
             draw::hint(s, "UP/DOWN  ENTER SELECT  ESC");
@@ -448,14 +492,14 @@ void DecodeDetailScreen::render() {
     // Captured payload pairs (scrollable)
     int32_t y = 60;
     for (uint8_t i = 0; i < kVisibleRows; i++) {
-        uint8_t idx = m_top + i;
-        if (idx >= m_e.pairCount) break;
+        if (m_top + i >= m_detailCount) break;
+        const uint8_t idx = m_detailRows[m_top + i];
         s.setFont(kFontSmall);
         draw::textFit(s, kMarginX, y, 108, m_e.pairs[idx].key, kGrey);
         draw::textFitR(s, kScreenW - kMarginX - 8, y, 108, m_e.pairs[idx].val, kFg);
         y += 12;
     }
-    draw::scrollbar(s, kScreenW - kMarginX - 2, 54, 36, m_e.pairCount, kVisibleRows, m_top);
+    draw::scrollbar(s, kScreenW - kMarginX - 2, 54, 36, m_detailCount, kVisibleRows, m_top);
 
     if (isReceiveOnly()) {
         if (m_txStatus[0]) {
@@ -466,23 +510,13 @@ void DecodeDetailScreen::render() {
         return;
     }
 
-    // TX Temperature bar
     s.fillRoundRect(kMarginX, 95, kScreenW - 2 * kMarginX, 20, kRadius, kCard);
     s.setFont(kFontSmall);
-    char txLine[48];
-    if (m_txStatus[0]) {
-        snprintf(txLine, sizeof(txLine), "%s", m_txStatus);
-        draw::textFit(s, kMarginX + 6, 105, kScreenW - 2 * kMarginX - 12, txLine, kAccent);
-    } else if (m_editMode) {
-        snprintf(txLine, sizeof(txLine), "EDIT TEMP: %s_", m_inputBuf);
-        draw::textFit(s, kMarginX + 6, 105, kScreenW - 2 * kMarginX - 12, txLine, kAccent);
-    } else {
-        snprintf(txLine, sizeof(txLine), "TX TEMP: %.1f C  (E EDIT)", m_editTempC);
-        draw::textFit(s, kMarginX + 6, 105, kScreenW - 2 * kMarginX - 12, txLine, kFg);
-    }
+    draw::textFit(s, kMarginX + 6, 105, kScreenW - 2 * kMarginX - 12,
+                  m_txStatus[0] ? m_txStatus : m_hasEdits ? "FIELDS EDITED  (E EDIT)" : "E EDIT WEATHER FIELDS",
+                  m_txStatus[0] || m_hasEdits ? kAccent : kFg);
 
-    draw::hint(s, m_editMode ? "0-9/-/.   ENTER OK   ESC CANCEL"
-                             : "T SEND  S SAVE  X EXPORT  R SERIES");
+    draw::hint(s, "T SEND  S SAVE  X EXPORT  R SERIES");
     s.pushSprite(0, 0);
 }
 

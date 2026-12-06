@@ -14,6 +14,7 @@
 #include <M5Cardputer.h>
 
 #include "core/rf.h"
+#include "core/weather_frame.h"
 #include "core/settings.h"
 #include "input/input.h"
 #include "ui/draw.h"
@@ -159,12 +160,15 @@ void LiveDecodeScreen::render() {
     draw::rssiBars(d, kRightX, kHeroY + 22, e->rssi);
 
     d.setFont(kFontSmall);
-    for (uint8_t i = 0; i < e->pairCount && i < 6; i++) {
-        const int32_t x = kCardX + (i % 2) * (kFieldWidth + kFieldGap);
-        const int32_t y = 70 + (i / 2) * 17;
+    uint8_t field = 0;
+    for (uint8_t i = 0; i < e->pairCount && field < 6; i++) {
+        if (core::isWeatherWireField(e->pairs[i].key)) continue;
+        const int32_t x = kCardX + (field % 2) * (kFieldWidth + kFieldGap);
+        const int32_t y = 70 + (field / 2) * 17;
         d.fillRoundRect(x, y, kFieldWidth, 14, kRadius, kCard);
         draw::textFit(d, x + 5, y + 7, 62, e->pairs[i].key, kGrey);
         draw::textFitR(d, x + kFieldWidth - 5, y + 7, 32, e->pairs[i].val, kFg);
+        ++field;
     }
 
     char pos[8];

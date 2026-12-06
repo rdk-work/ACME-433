@@ -1,5 +1,5 @@
 /*
-- ACME-433 - DECODE DETAIL: formatted view of one decoded report + TX temperature editor.
+- ACME-433 - Decoded frame details and weather sensor editor.
 - SPDX-License-Identifier: MIT
  */
 
@@ -22,11 +22,11 @@ public:
     void exit() override;
 
 private:
-    enum class Mode { Detail, ChooseSend, ChooseExport, SeriesSetup, SeriesRunning };
+    enum class Mode { Detail, WeatherEdit, ChooseSend, ChooseExport, SeriesSetup, SeriesRunning };
 
     void            render();
     bool            isReceiveOnly() const;
-    void            initTempFromReport();
+    void            updateWeatherEditor();
     float           frameFrequency() const;
     void            useFrame(bool exportRaw, bool captured);
     void            storeFrame();
@@ -46,14 +46,19 @@ private:
     bool            m_chooseCaptured = true;
     bool            m_selectRepeats = false;
     uint8_t         m_durationIndex = 0;
-    uint8_t         m_seriesRepeats = 5;
+    uint8_t         m_seriesRepeats = 0;
     bool            m_seriesResumeRx = false;
     uint16_t        m_seriesBursts = 0;
     uint32_t        m_seriesEnd = 0;
     uint32_t        m_nextBurst = 0;
     size_t          m_seriesPulseCount = 0;
 
-    float           m_editTempC = -12.0f;
+    uint8_t         m_weatherRows[5]{};
+    uint8_t         m_weatherCount = 0;
+    uint8_t         m_weatherSelected = 0;
+    uint8_t         m_detailRows[12]{};
+    uint8_t         m_detailCount = 0;
+    bool            m_hasEdits = false;
     bool            m_editMode = false;
     char            m_inputBuf[12] = {0};
     uint8_t         m_inputLen = 0;

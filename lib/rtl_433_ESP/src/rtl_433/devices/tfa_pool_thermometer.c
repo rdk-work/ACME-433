@@ -63,6 +63,9 @@ static int tfa_pool_thermometer_decode(r_device *decoder, bitbuffer_t *bitbuffer
     channel     = ((b[3] & 0xC0) >> 6);
     battery     = ((b[3] & 0x20) >> 5);
 
+    char frame_payload[11];
+    snprintf(frame_payload, sizeof(frame_payload), "%02x%02x%02x%02x%02x", (unsigned)b[0], (unsigned)b[1], (unsigned)b[2], (unsigned)b[3], 0u);
+
     /* clang-format off */
     data = data_make(
             "model",            "",                 DATA_STRING,    "TFA-Pool",
@@ -70,6 +73,7 @@ static int tfa_pool_thermometer_decode(r_device *decoder, bitbuffer_t *bitbuffer
             "channel",          "Channel",          DATA_INT,       channel,
             "battery_ok",       "Battery",          DATA_INT,       battery,
             "temperature_C",    "Temperature",      DATA_FORMAT,    "%.1f C",  DATA_DOUBLE,    temp_f,
+            "frame_payload", "", DATA_STRING, frame_payload,
             "mic",              "Integrity",        DATA_STRING,    "CHECKSUM",
             NULL);
     /* clang-format on */
@@ -84,6 +88,7 @@ static char const *const output_fields[] = {
         "channel",
         "battery_ok",
         "temperature_C",
+        "frame_payload",
         "mic",
         NULL,
 };

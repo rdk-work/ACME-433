@@ -256,7 +256,7 @@ const char* loadSubFrame(const FrameFile& entry, SubFrame& frame) {
         size_t remaining = file.size();
         if (remaining > 32768) return "SUB FILE TOO LARGE";
 
-        constexpr size_t kLineBytes = kRawValuesPerLine * 7 + 16;
+        constexpr size_t kLineBytes = kRawValuesPerLine * 9 + 16;
         std::unique_ptr<char[]> line(new (std::nothrow) char[kLineBytes]);
         if (!line) return "NOT ENOUGH MEMORY";
         bool rawFile = false;
@@ -314,7 +314,7 @@ const char* loadSubFrame(const FrameFile& entry, SubFrame& frame) {
                     errno = 0;
                     const long pulse = strtol(value, &end, 10);
                     if (errno || end == value || (*end && *end != ' ' && *end != '\t') ||
-                        pulse < -kMaxOokPulseUs || pulse > kMaxOokPulseUs ||
+                        pulse < -kMaxOokSpaceUs || pulse > kMaxOokPulseUs ||
                         (loaded.pulses.size() % 2 == 0 ? pulse <= 0 : pulse >= 0)) {
                         return "INVALID RAW PULSE";
                     }
@@ -340,7 +340,7 @@ const char* exportFrame(const RfDecoded& report, float freqMhz, const int32_t* p
     uint32_t duration = 0;
     for (size_t i = 0; i < count; ++i) {
         const int32_t pulse = pulses[i];
-        if (pulse < -kMaxOokPulseUs || pulse > kMaxOokPulseUs ||
+        if (pulse < -kMaxOokSpaceUs || pulse > kMaxOokPulseUs ||
             (i % 2 == 0 ? pulse <= 0 : pulse >= 0)) return "INVALID RAW FRAME";
         duration += static_cast<uint32_t>(pulse < 0 ? -pulse : pulse);
         if (duration > kMaxOokReplayDurationUs) return "RAW SIGNAL OVER 2 S";

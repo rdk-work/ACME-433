@@ -96,6 +96,9 @@ static int esperanza_ews_callback(r_device *decoder, bitbuffer_t *bitbuffer)
     float temp_f  = (temp_raw - 900) * 0.1f;
     int humidity  = ((b[3] & 0x0f) << 4) | ((b[3] & 0xf0) >> 4);
 
+    char frame_payload[11];
+    snprintf(frame_payload, sizeof(frame_payload), "%02x%02x%02x%02x%02x", (unsigned)b[0], (unsigned)b[1], (unsigned)b[2], (unsigned)b[3], (unsigned)b[4]);
+
     /* clang-format off */
     data = data_make(
             "model",            "",             DATA_STRING, "Esperanza-EWS",
@@ -104,6 +107,7 @@ static int esperanza_ews_callback(r_device *decoder, bitbuffer_t *bitbuffer)
             "battery_ok",       "Battery",      DATA_INT, !battery_low,
             "temperature_F",    "Temperature",  DATA_FORMAT, "%.2f F", DATA_DOUBLE, temp_f,
             "humidity",         "Humidity",     DATA_FORMAT, "%u %%", DATA_INT, humidity,
+            "frame_payload", "", DATA_STRING, frame_payload,
             "mic",              "Integrity",    DATA_STRING, "CRC",
             NULL);
     /* clang-format on */
@@ -119,6 +123,7 @@ static char const *const output_fields[] = {
         "battery_ok",
         "temperature_F",
         "humidity",
+        "frame_payload",
         "mic",
         NULL,
 };

@@ -10,7 +10,7 @@ Sub-GHz firmware for the **M5Stack Cardputer ADV** with the **Cap CC1101 (U219)*
 
 - Scan and decode OOK/FSK, switch modes without restarting, and view live RSSI.
 - Save decoded frames as JSON. Capture, transmit, and export OOK waveforms as Flipper RAW `.sub` files.
-- Edit temperatures and send timed series for Nexus-TH, Rubicson, Auriol-AFW2A1, and Auriol-AHFL.
+- Edit supported weather readings and send them once or in a timed series.
 
 ## Build and flash
 
@@ -29,13 +29,29 @@ pio run -e cardputer-adv -t upload
 | Key | Frame action |
 |---|---|
 | **S** | Save decoded fields to JSON |
-| **E** | Edit temperature on supported sensors |
+| **E** | Open the weather field editor for a supported frame |
 | **T** / **X** | Transmit / export an OOK waveform |
-| **R** | Run a series for 30, 60, or 180 seconds, with 4–6 frames per burst and a 2-second pause |
+| **R** | Run a series for 30, 60, or 180 seconds, with model-specific burst sizes and a 2-second pause |
 
 When both are available, **Received RAW** uses the captured signal and
-**Encoder** uses the edited value. The last eight RAW captures are kept in
+**Encode current fields** uses the values in the editor. The last eight RAW captures are kept in
 RAM. Export a capture to keep it after restart.
+
+## Weather editor
+
+Use **Up/Down** to select a field and **Left/Right** to adjust it. Press
+**Enter** to type an exact number or toggle the battery flag. **S** saves the
+current fields to JSON for later editing.
+
+| Editable fields | Decoded models |
+|---|---|
+| Temperature, battery, channel | Nexus-T, Rubicson-Temperature, TFA-Pool |
+| Temperature, humidity, battery, channel | Nexus-TH, Auriol-AFW2A1, Auriol-AHFL, TFA-TwinPlus, Prologue-TH, GT-WT02, GT-WT03, Esperanza-EWS, Bresser-3CH, Auriol-HG02832, LaCrosse-TX141THBv2, TFA-303221 |
+| Temperature, battery, accumulated rain | Fineoffset-WH0530 |
+
+Fields appear when the sensor reports them. TFA-TwinPlus, TFA-Pool,
+Esperanza-EWS and Bresser-3CH require a frame received with this firmware
+to preserve the original protocol flags when encoding.
 
 ## SD card paths
 
